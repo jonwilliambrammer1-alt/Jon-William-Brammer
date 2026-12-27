@@ -1,0 +1,56 @@
+{
+  "id": "/",
+  "name": "APEX-SYNAPSE · Jon Brammer Enterprise",
+  "short_name": "APEX-SYNAPSE",
+  "description": "Installable enterprise intelligence hub, credential vault, and live Burn Notice command console.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#020617",
+  "background_color": "#020617",
+  "categories": ["productivity", "utilities", "security"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Live Burn Notice",
+      "short_name": "Burn Notice",
+      "description": "Open the live Burn Notice issuer, tracker, and real-time feed.",
+      "url": "/?tab=burn-notice",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Tactical Grid",
+      "short_name": "Tactical",
+      "description": "Open the tactical grid hub.",
+      "url": "/?tab=tactical-grid",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Hyper AI Core",
+      "short_name": "AI Core",
+      "description": "Open the primary enterprise AI console.",
+      "url": "/",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

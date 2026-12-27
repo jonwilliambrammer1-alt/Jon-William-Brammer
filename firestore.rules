@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // --- Validation Blueprints (no resource/diff usage inside helpers) ---
+    function isValidUserProfile(data) {
+      return data is map &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyString(data.displayName, 120) &&
+        isNonEmptyString(data.email, 254) &&
+        data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        isNonEmptyString(data.badgeNumber, 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRecipeRecord(data) {
+      return data is map &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyString(data.title, 160) &&
+        isBoundedString(data.description, 1000) &&
+        isNonEmptyString(data.category, 60) &&
+        data.prepTime is number && data.prepTime >= 0 && data.prepTime <= 1440 &&
+        data.cookTime is number && data.cookTime >= 0 && data.cookTime <= 1440 &&
+        data.servings is number && data.servings >= 1 && data.servings <= 100 &&
+        data.isFavorite is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVoiceCommandRecord(data) {
+      return data is map &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyString(data.transcript, 240) &&
+        isNonEmptyString(data.commandMatched, 120) &&
+        isNonEmptyString(data.commandId, 64) &&
+        data.commandId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.source in ['mic', 'simulated'] &&
+        isNonEmptyString(data.confidence, 16) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWorkspaceMeta(data) {
+      return data is map &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.activeMainTab in ['enterprise', 'recipes', 'planner', 'grocery', 'ai-chef'] &&
+        data.isLiveMode is bool &&
+        isNonEmptyString(data.badgeNumber, 64) &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- /users/{userId}/profile/{docId} (Private PII Isolation) ---
+    match /users/{userId}/profile/{docId} {
+      allow get: if isOwner(userId) && isValidId(docId) && docId == 'info';
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(docId) &&
+        docId == 'info' &&
+        incoming().keys().hasAll(['ownerId', 'displayName', 'email', 'badgeNumber', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'displayName', 'email', 'badgeNumber', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming()) &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId) &&
+        isValidId(docId) &&
+        docId == 'info' &&
+        isValidUserProfile(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'badgeNumber', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(docId) && docId == 'info';
+    }
+
+    // --- /users/{userId}/recipes/{recipeId} ---
+    match /users/{userId}/recipes/{recipeId} {
+      allow get: if isOwner(userId) && isValidId(recipeId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isOwner(userId) &&
+        isValidId(recipeId) &&
+        incoming().keys().hasAll([
+          'ownerId', 'title', 'description', 'category',
+          'prepTime', 'cookTime', 'servings', 'isFavorite',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'title', 'description', 'category',
+          'prepTime', 'cookTime', 'servings', 'isFavorite',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidRecipeRecord(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId) &&
+        isValidId(recipeId) &&
+        isValidRecipeRecord(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isFavorite', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'category', 'prepTime',
+            'cookTime', 'servings', 'isFavorite', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(recipeId) && existing().ownerId == request.auth.uid;
+    }
+
+    // --- /users/{userId}/voiceCommands/{logId} (Append-Only Audit Log) ---
+    match /users/{userId}/voiceCommands/{logId} {
+      allow get: if isOwner(userId) && isValidId(logId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isOwner(userId) &&
+        isValidId(logId) &&
+        incoming().keys().hasAll([
+          'ownerId', 'transcript', 'commandMatched',
+          'commandId', 'source', 'confidence', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'transcript', 'commandMatched',
+          'commandId', 'source', 'confidence', 'createdAt'
+        ]) &&
+        isValidVoiceCommandRecord(incoming()) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isOwner(userId) && isValidId(logId) && existing().ownerId == request.auth.uid;
+    }
+
+    // --- /users/{userId}/workspace/{metaId} ---
+    match /users/{userId}/workspace/{metaId} {
+      allow get: if isOwner(userId) && isValidId(metaId) && metaId == 'state';
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(metaId) &&
+        metaId == 'state' &&
+        incoming().keys().hasAll(['ownerId', 'activeMainTab', 'isLiveMode', 'badgeNumber', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'activeMainTab', 'isLiveMode', 'badgeNumber', 'updatedAt']) &&
+        isValidWorkspaceMeta(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId) &&
+        isValidId(metaId) &&
+        metaId == 'state' &&
+        isValidWorkspaceMeta(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['activeMainTab', 'isLiveMode', 'badgeNumber', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(metaId) && metaId == 'state';
+    }
+  }
+}

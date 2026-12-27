@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile and security badge preferences isolated to the document owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the authenticated user.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the authenticated user (PII, owner-read only).",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "badgeNumber": {
+          "type": "string",
+          "description": "Enterprise commander badge identifier label.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile document was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "email", "badgeNumber", "createdAt", "updatedAt"]
+    },
+    "RecipeRecord": {
+      "title": "RecipeRecord",
+      "description": "Saved user recipe synced to Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the recipe owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the recipe.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "description": "Short recipe description.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "category": {
+          "type": "string",
+          "description": "Meal category label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "prepTime": {
+          "type": "number",
+          "description": "Preparation time in minutes (0 to 1440)."
+        },
+        "cookTime": {
+          "type": "number",
+          "description": "Cooking time in minutes (0 to 1440)."
+        },
+        "servings": {
+          "type": "number",
+          "description": "Serving count (1 to 100)."
+        },
+        "isFavorite": {
+          "type": "boolean",
+          "description": "Whether the recipe is marked as a favorite."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the recipe was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the recipe was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "description",
+        "category",
+        "prepTime",
+        "cookTime",
+        "servings",
+        "isFavorite",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoiceCommandRecord": {
+      "title": "VoiceCommandRecord",
+      "description": "Recognized hands-free Web Speech API command log entry owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "transcript": {
+          "type": "string",
+          "description": "Normalized spoken transcript captured by the Web Speech API.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "commandMatched": {
+          "type": "string",
+          "description": "Human-readable name of the triggered command.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "commandId": {
+          "type": "string",
+          "description": "Identifier of the triggered voice command specification.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "source": {
+          "type": "string",
+          "description": "Trigger source (microphone or simulated button click).",
+          "enum": ["mic", "simulated"]
+        },
+        "confidence": {
+          "type": "string",
+          "description": "Formatted recognition confidence percentage string.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the voice command was recorded."
+        }
+      },
+      "required": [
+        "ownerId",
+        "transcript",
+        "commandMatched",
+        "commandId",
+        "source",
+        "confidence",
+        "createdAt"
+      ]
+    },
+    "WorkspaceMeta": {
+      "title": "WorkspaceMeta",
+      "description": "Per-user workspace preferences synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeMainTab": {
+          "type": "string",
+          "description": "Currently selected primary navigation tab.",
+          "enum": ["enterprise", "recipes", "planner", "grocery", "ai-chef"]
+        },
+        "isLiveMode": {
+          "type": "boolean",
+          "description": "Whether live mode is enabled."
+        },
+        "badgeNumber": {
+          "type": "string",
+          "description": "Active enterprise commander badge identifier.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workspace metadata was last updated."
+        }
+      },
+      "required": ["ownerId", "activeMainTab", "isLiveMode", "badgeNumber", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile containing verified email and badge identifier. Readable and writable strictly by the owning verified user."
+    },
+    "/users/{userId}/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/RecipeRecord" },
+      "description": "User-owned recipes collection synced to Cloud Firestore."
+    },
+    "/users/{userId}/voiceCommands/{logId}": {
+      "schema": { "$ref": "#/entities/VoiceCommandRecord" },
+      "description": "User-owned Web Speech API voice command logs (create/list/delete only; immutable records)."
+    },
+    "/users/{userId}/workspace/{metaId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMeta" },
+      "description": "User-owned workspace preferences document synced across sessions."
+    }
+  }
+}
