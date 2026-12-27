@@ -4002,6 +4002,38 @@ Write elite, production-grade, highly optimized Python code and CS Principles ar
     }
   });
 
+  app.post('/api/agency-burn/activate-send-all', (req, res) => {
+    try {
+      const result = agencyBurnLive.activateAndSendAll(req.body || {});
+      if (!result.ok) {
+        return res.status(400).json({ ok: false, error: result.error || 'Could not activate and send to all agencies.' });
+      }
+      res.json(result);
+    } catch (error: any) {
+      res.status(500).json({ ok: false, error: error.message || 'All-agency activation failed.' });
+    }
+  });
+
+  app.post('/api/agency-burn/send-all', (req, res) => {
+    try {
+      const { noticeId, note, actor } = req.body || {};
+      if (typeof noticeId !== 'string' || !noticeId.trim()) {
+        return res.status(400).json({ ok: false, error: 'noticeId is required.' });
+      }
+      const result = agencyBurnLive.sendNoticeToAllAgencies(
+        noticeId.trim(),
+        typeof note === 'string' ? note : '',
+        typeof actor === 'string' ? actor : undefined
+      );
+      if (!result.ok) {
+        return res.status(404).json({ ok: false, error: result.error || 'Send to all agencies failed.' });
+      }
+      res.json(result);
+    } catch (error: any) {
+      res.status(500).json({ ok: false, error: error.message || 'Send to all agencies failed.' });
+    }
+  });
+
   app.post('/api/agency-burn/transition', (req, res) => {
     try {
       const { noticeId, action, note, actor } = req.body || {};

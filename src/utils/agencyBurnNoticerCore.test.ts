@@ -4,9 +4,11 @@ import {
   AGENCY_DESKS,
   AGENCY_SECTORS,
   FEDERAL_CORE_AGENCY_IDS,
+  activateAndSendAllAgencyNotices,
   bulkUpdateAgencyDeliveryReceipts,
   createDefaultAgencyBurnState,
   createEmptyAgencyBurnState,
+  dispatchNoticeToAllAgencies,
   filterAgencyAuditLogs,
   filterAgencyBreakdown,
   filterAgencyBurnNotices,
@@ -232,4 +234,51 @@ test('tamper detection, sector filtering, directory search, and live reconciliat
   assert.equal(evt.agencyId, 'cisa');
   assert.equal(prependAgencyLiveEvent(prependAgencyLiveEvent([], evt), evt).length, 1);
   assert.equal(normalizeAgencyLivePrefs(null).soundEnabled, true);
+});
+
+test('activateAndSendAllAgencyNotices dispatches to all 48 desks and advances open notices cleanly', () => {
+  const base = createDefaultAgencyBurnState('2026-12-26T20:00:00.000Z');
+  const res = activateAndSendAllAgencyNotices(
+    base,
+    {
+      target: 'GLOBAL-LOCKDOWN-01',
+      severity: 'critical',
+      reason: 'All-agency activation test.',
+    },
+    '2026-12-26T20:05:00.000Z'
+  );
+  assert.equal(res.ok, true);
+  assert.ok(res.notice);
+  assert.equal(res.notice.target, 'GLOBAL-LOCKDOWN-01');
+  assert.equal(res.notice.status, 'dispatched');
+  assert.equal(res.notice.recipients.length, 48);
+  assert.equal(
+    res.notice.recipients.every((r) => r.status === 'delivered'),
+    true
+  );
+  assert.equal(res.dispatchedExistingCount, 2);
+  assert.equal(verifyAgencyBurnChain(res.nextState.auditLogAscending).valid, true);
+});
+
+test('dispatchNoticeToAllAgencies expands a partial notice to all 48 agencies as delivered', () => {
+  const base = createDefaultAgencyBurnState('2026-12-26T20:00:00.000Z');
+  const partialId = base.notices.find((n) => n.recipients.length < 48)?.id;
+  assert.ok(partialId);
+  const res = dispatchNoticeToAllAgencies(
+    base,
+    partialId,
+    'Expanded to all desks',
+    'Commander',
+    '2026-12-26T20:10:00.000Z'
+  );
+  assert.equal(res.ok, true);
+  assert.ok(res.notice);
+  assert.equal(res.notice.recipients.length, 48);
+  assert.equal(res.notice.status, 'dispatched');
+  assert.ok(res.addedCount > 0);
+  assert.equal(
+    res.notice.recipients.some((r) => r.status === 'queued'),
+    false
+  );
+  assert.equal(verifyAgencyBurnChain(res.nextState.auditLogAscending).valid, true);
 });

@@ -3,9 +3,12 @@ import path from 'path';
 import type express from 'express';
 import {
   AGENCY_BURN_DEFAULT_OFFICER,
+  AGENCY_DESKS,
+  activateAndSendAllAgencyNotices,
   bulkUpdateAgencyDeliveryReceipts,
   createDefaultAgencyBurnState,
   createEmptyAgencyBurnState,
+  dispatchNoticeToAllAgencies,
   getAgencyDeskMeta,
   issueAgencyBurnNotice,
   normalizeAgencyBurnState,
@@ -223,6 +226,46 @@ export class AgencyBurnNoticerServer {
       noticeId: result.notice.id,
       severity: result.notice.severity,
       summary: `Issued ${result.notice.id} [${desk.code}] for "${result.notice.target}" → ${result.notice.recipients.length} desk(s).`,
+    });
+    this.broadcastStateAndEvent(event);
+    return { ...result, event, snapshot: this.getSnapshot() };
+  }
+
+  public activateAndSendAll(draftOverrides?: Partial<Omit<AgencyBurnDraft, 'recipientDesks'>>) {
+    const result = activateAndSendAllAgencyNotices(this.state, draftOverrides);
+    if (!result.ok || !result.notice) return result;
+    this.state = result.nextState;
+    this.saveToDisk();
+
+    const extra =
+      result.dispatchedExistingCount > 0
+        ? ` + dispatched ${result.dispatchedExistingCount} open notice(s)`
+        : '';
+    const event = this.buildEvent({
+      type: 'notice-issued',
+      actor: result.notice.issuer,
+      agencyId: result.notice.primaryDesk,
+      noticeId: result.notice.id,
+      severity: result.notice.severity,
+      summary: `Activated & sent ${result.notice.id} ("${result.notice.target}") to all ${AGENCY_DESKS.length} agencies${extra}.`,
+    });
+    this.broadcastStateAndEvent(event);
+    return { ...result, event, snapshot: this.getSnapshot() };
+  }
+
+  public sendNoticeToAllAgencies(noticeId: string, note = '', actor?: string) {
+    const result = dispatchNoticeToAllAgencies(this.state, noticeId, note, actor);
+    if (!result.ok || !result.notice) return result;
+    this.state = result.nextState;
+    this.saveToDisk();
+
+    const event = this.buildEvent({
+      type: 'notice-transitioned',
+      actor: actor?.trim() || this.state.officerName,
+      agencyId: result.notice.primaryDesk,
+      noticeId: result.notice.id,
+      severity: result.notice.severity,
+      summary: `Activated & sent ${result.notice.id} to all ${AGENCY_DESKS.length} agencies (${result.addedCount} added, ${result.deliveredCount} delivered).`,
     });
     this.broadcastStateAndEvent(event);
     return { ...result, event, snapshot: this.getSnapshot() };

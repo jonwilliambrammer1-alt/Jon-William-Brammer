@@ -1460,6 +1460,228 @@ export function recordAgencyChainVerification(state: AgencyBurnState): {
   };
 }
 
+export function activateAndSendAllAgencyNotices(
+  state: AgencyBurnState,
+  draftOverrides?: Partial<Omit<AgencyBurnDraft, 'recipientDesks'>>,
+  timestampIso: string = new Date().toISOString()
+): {
+  ok: boolean;
+  error?: string;
+  nextState: AgencyBurnState;
+  notice?: AgencyBurnNoticeRecord;
+  dispatchedExistingCount: number;
+} {
+  const allDeskIds: AgencyDeskId[] = AGENCY_DESKS.map((d) => d.id);
+  const primaryDesk: AgencyDeskId =
+    draftOverrides?.primaryDesk && isValidAgencyDeskId(draftOverrides.primaryDesk)
+      ? draftOverrides.primaryDesk
+      : 'cyber-defense';
+  const severity: AgencyBurnSeverity =
+    draftOverrides?.severity && isValidAgencySeverity(draftOverrides.severity)
+      ? draftOverrides.severity
+      : 'critical';
+  const category: AgencyBurnCategory =
+    draftOverrides?.category && isValidAgencyCategory(draftOverrides.category)
+      ? draftOverrides.category
+      : 'channel-burn';
+  const routingMode =
+    draftOverrides?.routingMode && VALID_ROUTING_MODES.has(draftOverrides.routingMode)
+      ? draftOverrides.routingMode
+      : 'Priority Bridge';
+  const issuer = (draftOverrides?.issuer || state.officerName || AGENCY_BURN_DEFAULT_OFFICER)
+    .trim()
+    .slice(0, 80);
+  const target = (draftOverrides?.target || '').trim() || 'ALL-AGENCY-BURN-ACTIVATE';
+  const reason =
+    (draftOverrides?.reason || '').trim() ||
+    `Activated and dispatched burn notice locally across all ${allDeskIds.length} tracked agencies and internal desks.`;
+  const remediation =
+    (draftOverrides?.remediation || '').trim() ||
+    'Confirm delivery receipts and verify SHA-256 audit chain integrity across all desks.';
+  const ttlHours =
+    typeof draftOverrides?.ttlHours === 'number' && Number.isFinite(draftOverrides.ttlHours)
+      ? draftOverrides.ttlHours
+      : severity === 'critical'
+      ? 4
+      : 24;
+
+  // Step 1: Issue the all-48-agency burn notice
+  const issued = issueAgencyBurnNotice(
+    state,
+    {
+      target,
+      primaryDesk,
+      recipientDesks: allDeskIds,
+      category,
+      severity,
+      routingMode,
+      issuer,
+      reason,
+      remediation,
+      ttlHours,
+    },
+    timestampIso
+  );
+  if (!issued.ok || !issued.notice) {
+    return {
+      ok: false,
+      error: issued.error || 'Could not activate all-agency burn notice.',
+      nextState: state,
+      dispatchedExistingCount: 0,
+    };
+  }
+
+  let currentState = issued.nextState;
+  const newNoticeId = issued.notice.id;
+
+  // Step 2: Immediately dispatch the new notice so all 48 desk receipts are marked delivered
+  const dispatchedNew = transitionAgencyBurnNotice(
+    currentState,
+    newNoticeId,
+    'dispatch',
+    `Activated and sent locally to all ${allDeskIds.length} agencies and desks.`,
+    issuer,
+    timestampIso
+  );
+  if (dispatchedNew.ok) {
+    currentState = dispatchedNew.nextState;
+  }
+
+  // Step 3: Also dispatch any other existing issued notices or queued receipts
+  let dispatchedExistingCount = 0;
+  const otherOpenIds = currentState.notices
+    .filter(
+      (n) =>
+        n.id !== newNoticeId &&
+        n.status !== 'contained' &&
+        n.status !== 'rescinded' &&
+        n.status !== 'archived' &&
+        (n.status === 'issued' || n.recipients.some((r) => r.status === 'queued'))
+    )
+    .map((n) => n.id);
+
+  for (const id of otherOpenIds) {
+    const res = transitionAgencyBurnNotice(
+      currentState,
+      id,
+      'dispatch',
+      'Dispatched via Activate & Send All Agencies sweep.',
+      issuer,
+      timestampIso
+    );
+    if (res.ok) {
+      currentState = res.nextState;
+      dispatchedExistingCount += 1;
+    }
+  }
+
+  const finalNotice = currentState.notices.find((n) => n.id === newNoticeId) || dispatchedNew.notice;
+  return {
+    ok: true,
+    nextState: currentState,
+    notice: finalNotice,
+    dispatchedExistingCount,
+  };
+}
+
+export function dispatchNoticeToAllAgencies(
+  state: AgencyBurnState,
+  noticeId: string,
+  note = '',
+  actor?: string,
+  timestampIso: string = new Date().toISOString()
+): {
+  ok: boolean;
+  error?: string;
+  nextState: AgencyBurnState;
+  notice?: AgencyBurnNoticeRecord;
+  addedCount: number;
+  deliveredCount: number;
+} {
+  const idx = state.notices.findIndex((n) => n.id === noticeId);
+  if (idx === -1) {
+    return {
+      ok: false,
+      error: `Agency burn notice ${noticeId} not found.`,
+      nextState: state,
+      addedCount: 0,
+      deliveredCount: 0,
+    };
+  }
+  const current = state.notices[idx];
+  const resolvedActor = (actor || state.officerName || AGENCY_BURN_DEFAULT_OFFICER).trim();
+  const cleanNote = note.trim().slice(0, 240);
+
+  const existingById = new Map<AgencyDeskId, AgencyDeliveryReceipt>(
+    current.recipients.map((r) => [r.agencyId, r])
+  );
+
+  let addedCount = 0;
+  let deliveredCount = 0;
+
+  const nextRecipients: AgencyDeliveryReceipt[] = AGENCY_DESKS.map((desk) => {
+    const existing = existingById.get(desk.id);
+    if (existing) {
+      if (existing.status === 'queued') {
+        deliveredCount += 1;
+        return {
+          ...existing,
+          status: 'delivered',
+          updatedAtIso: timestampIso,
+          note: cleanNote || 'Activated and sent to all 48 agency desks.',
+        };
+      }
+      return existing;
+    }
+    addedCount += 1;
+    deliveredCount += 1;
+    return {
+      agencyId: desk.id,
+      agencyCode: desk.code,
+      agencyLabel: desk.label,
+      channel: desk.channel,
+      status: 'delivered',
+      updatedAtIso: timestampIso,
+      note: cleanNote || 'Added and sent via all-agency activation.',
+    };
+  });
+
+  const nextStatus: AgencyBurnStatus =
+    current.status === 'issued' ? 'dispatched' : current.status;
+
+  const updated: AgencyBurnNoticeRecord = {
+    ...current,
+    status: nextStatus,
+    recipients: nextRecipients,
+    updatedAtIso: timestampIso,
+  };
+
+  const nextNotices = state.notices.slice();
+  nextNotices[idx] = updated;
+
+  const { nextLog } = appendAudit(state.auditLogAscending, {
+    action: 'dispatched',
+    noticeId,
+    agencyId: current.primaryDesk,
+    actor: resolvedActor,
+    summary: `Activated and sent ${noticeId} to all ${AGENCY_DESKS.length} agencies (${addedCount} added, ${deliveredCount} delivered).${cleanNote ? ` ${cleanNote}` : ''}`,
+    timestampIso,
+  });
+
+  return {
+    ok: true,
+    notice: updated,
+    addedCount,
+    deliveredCount,
+    nextState: {
+      ...state,
+      notices: nextNotices,
+      auditLogAscending: nextLog,
+      updatedAtIso: timestampIso,
+    },
+  };
+}
+
 export function createDefaultAgencyBurnState(
   nowIso: string = new Date().toISOString()
 ): AgencyBurnState {

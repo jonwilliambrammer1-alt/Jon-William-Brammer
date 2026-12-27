@@ -40,8 +40,10 @@ import {
   AGENCY_SECTORS,
   DEFAULT_AGENCY_BURN_PREFS,
   FEDERAL_CORE_AGENCY_IDS,
+  activateAndSendAllAgencyNotices,
   bulkUpdateAgencyDeliveryReceipts,
   createEmptyAgencyBurnState,
+  dispatchNoticeToAllAgencies,
   filterAgencyAuditLogs,
   filterAgencyBurnNotices,
   getAgenciesBySector,
@@ -304,6 +306,8 @@ export const AgencyBurnNoticerHub: React.FC = () => {
   const [activeBanner, setActiveBanner] = useState<AgencyBurnLiveEvent | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isPulsing, setIsPulsing] = useState(false);
+  const [isActivatingAll, setIsActivatingAll] = useState(false);
+  const [isSendingNoticeAll, setIsSendingNoticeAll] = useState(false);
   const [livePrefs, setLivePrefs] = useState<AgencyBurnLivePrefs>(() =>
     normalizeAgencyLivePrefs(
       loadSavedState<Partial<AgencyBurnLivePrefs> | null>(
@@ -738,6 +742,138 @@ export const AgencyBurnNoticerHub: React.FC = () => {
     setStatusMsg(`Issued ${result.notice.id} locally (offline fallback).`);
   };
 
+  const handleActivateAndSendAll = async (useComposerFields: boolean) => {
+    if (isActivatingAll) return;
+    setIsActivatingAll(true);
+    setErrorMsg(null);
+    const allIds = AGENCY_DESKS.map((d) => d.id);
+    setRecipientDesks(allIds);
+
+    const payload = useComposerFields
+      ? {
+          target: target.trim() || undefined,
+          primaryDesk,
+          category,
+          severity,
+          routingMode,
+          issuer: officerInput.trim() || state.officerName,
+          reason: reason.trim() || undefined,
+          remediation: remediation.trim() || undefined,
+          ttlHours,
+        }
+      : {
+          primaryDesk,
+          issuer: officerInput.trim() || state.officerName,
+          severity: 'critical' as AgencyBurnSeverity,
+          routingMode: 'Priority Bridge' as const,
+        };
+
+    try {
+      if (!streamPaused && (typeof navigator === 'undefined' || navigator.onLine)) {
+        const res = await fetch('/api/agency-burn/activate-send-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.notice) {
+          setErrorMsg(data.error || 'Could not activate and send to all agencies.');
+          return;
+        }
+        if (data.snapshot?.state) setState(normalizeAgencyBurnState(data.snapshot.state));
+        if (data.snapshot?.chain) setChainCheck(data.snapshot.chain);
+        if (data.event) applyLiveEvent(data.event, { mirrorToChannel: true });
+        setSelectedNoticeId(data.notice.id);
+        if (useComposerFields) {
+          setTarget('');
+          setReason('');
+          setRemediation('');
+        }
+        const extra =
+          data.dispatchedExistingCount > 0
+            ? ` and dispatched ${data.dispatchedExistingCount} other open notice(s)`
+            : '';
+        setStatusMsg(
+          `Activated & sent ${data.notice.id} locally to all ${AGENCY_DESKS.length} agencies${extra}.`
+        );
+        return;
+      }
+    } catch {
+      // Fallback to local activation
+    } finally {
+      setIsActivatingAll(false);
+    }
+
+    const result = activateAndSendAllAgencyNotices(state, payload);
+    if (!result.ok || !result.notice) {
+      setErrorMsg(result.error || 'Could not activate and send to all agencies.');
+      return;
+    }
+    setState(result.nextState);
+    broadcastRef.current?.postMessage({ kind: 'state', state: result.nextState });
+    setSelectedNoticeId(result.notice.id);
+    if (useComposerFields) {
+      setTarget('');
+      setReason('');
+      setRemediation('');
+    }
+    setChainCheck(null);
+    const extra =
+      result.dispatchedExistingCount > 0
+        ? ` and dispatched ${result.dispatchedExistingCount} other open notice(s)`
+        : '';
+    setStatusMsg(
+      `Activated & sent ${result.notice.id} locally to all ${AGENCY_DESKS.length} agencies${extra} (offline fallback).`
+    );
+  };
+
+  const handleSendNoticeToAll = async (noticeId: string) => {
+    if (isSendingNoticeAll) return;
+    setIsSendingNoticeAll(true);
+    setErrorMsg(null);
+    const actor = officerInput.trim() || state.officerName;
+
+    try {
+      if (!streamPaused && (typeof navigator === 'undefined' || navigator.onLine)) {
+        const res = await fetch('/api/agency-burn/send-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ noticeId, note: actionNote, actor }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.notice) {
+          setErrorMsg(data.error || 'Could not send notice to all agencies.');
+          return;
+        }
+        if (data.snapshot?.state) setState(normalizeAgencyBurnState(data.snapshot.state));
+        if (data.snapshot?.chain) setChainCheck(data.snapshot.chain);
+        if (data.event) applyLiveEvent(data.event, { mirrorToChannel: true });
+        setActionNote('');
+        setStatusMsg(
+          `Activated & sent ${noticeId} locally to all ${AGENCY_DESKS.length} agencies (${data.addedCount} added, ${data.deliveredCount} delivered).`
+        );
+        return;
+      }
+    } catch {
+      // Fallback locally
+    } finally {
+      setIsSendingNoticeAll(false);
+    }
+
+    const result = dispatchNoticeToAllAgencies(state, noticeId, actionNote, actor);
+    if (!result.ok || !result.notice) {
+      setErrorMsg(result.error || 'Could not send notice to all agencies.');
+      return;
+    }
+    setState(result.nextState);
+    broadcastRef.current?.postMessage({ kind: 'state', state: result.nextState });
+    setActionNote('');
+    setChainCheck(null);
+    setStatusMsg(
+      `Activated & sent ${noticeId} locally to all ${AGENCY_DESKS.length} agencies (${result.addedCount} added, ${result.deliveredCount} delivered, offline fallback).`
+    );
+  };
+
   const handleTransition = async (noticeId: string, action: AgencyBurnTransitionAction) => {
     setErrorMsg(null);
     const actor = officerInput.trim() || state.officerName;
@@ -1036,6 +1172,19 @@ export const AgencyBurnNoticerHub: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleActivateAndSendAll(false)}
+              disabled={isActivatingAll}
+              className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 border border-rose-500 text-xs font-semibold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>
+                {isActivatingAll
+                  ? 'Activating & Sending…'
+                  : `Activate & Send All (${AGENCY_DESKS.length})`}
+              </span>
+            </button>
             <button
               type="button"
               onClick={handleVerifyChain}
@@ -1681,13 +1830,28 @@ export const AgencyBurnNoticerHub: React.FC = () => {
               />
             </label>
 
-            <button
-              type="submit"
-              className="w-full py-2.5 px-4 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
-            >
-              <Flame className="w-4 h-4" />
-              <span>Issue Agency Burn Notice</span>
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="submit"
+                className="w-full py-2.5 px-4 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <Flame className="w-4 h-4 shrink-0" />
+                <span>Issue Agency Burn Notice</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleActivateAndSendAll(true)}
+                disabled={isActivatingAll}
+                className="w-full py-2.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+              >
+                <Send className="w-4 h-4 shrink-0" />
+                <span>
+                  {isActivatingAll
+                    ? 'Activating…'
+                    : `Activate & Send All ${AGENCY_DESKS.length}`}
+                </span>
+              </button>
+            </div>
           </form>
         </section>
 
@@ -1949,6 +2113,19 @@ export const AgencyBurnNoticerHub: React.FC = () => {
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Dispatch</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSendNoticeToAll(selectedNotice.id)}
+                    disabled={isSendingNoticeAll}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>
+                      {isSendingNoticeAll
+                        ? 'Sending…'
+                        : `Send to All ${AGENCY_DESKS.length}`}
+                    </span>
                   </button>
                   <button
                     type="button"
