@@ -4037,7 +4037,7 @@ Write elite, production-grade, highly optimized Python code and CS Principles ar
   app.post('/api/agency-burn/transition', (req, res) => {
     try {
       const { noticeId, action, note, actor } = req.body || {};
-      const validActions = new Set<string>(['dispatch', 'acknowledge', 'escalate', 'contain', 'rescind', 'archive']);
+      const validActions = new Set<string>(['activate', 'dispatch', 'acknowledge', 'escalate', 'contain', 'rescind', 'archive']);
       if (typeof noticeId !== 'string' || !noticeId.trim()) {
         return res.status(400).json({ ok: false, error: 'noticeId is required.' });
       }

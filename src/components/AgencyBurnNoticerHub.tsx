@@ -28,6 +28,7 @@ import { loadSavedState, saveState } from '../utils/buildPersistence';
 import { formatRemainingCountdown } from '../utils/burnNoticeLiveCore';
 import { AgencyDirectoryMatrix } from './AgencyDirectoryMatrix';
 import {
+  AGENCY_BURN_ACTIVE_KEY,
   AGENCY_BURN_AUTHORITY_LINE,
   AGENCY_BURN_BROADCAST_CHANNEL,
   AGENCY_BURN_CATEGORIES,
@@ -98,6 +99,7 @@ const STATUS_FILTERS: ReadonlyArray<{ id: NoticeStatusFilter; label: string }> =
 const AUDIT_FILTERS: ReadonlyArray<{ id: AuditActionFilter; label: string }> = [
   { id: 'all', label: 'All Events' },
   { id: 'issued', label: 'Issued' },
+  { id: 'activated', label: 'Activated' },
   { id: 'dispatched', label: 'Dispatched' },
   { id: 'receipt-updated', label: 'Receipts' },
   { id: 'acknowledged', label: 'Acknowledged' },
@@ -308,6 +310,9 @@ export const AgencyBurnNoticerHub: React.FC = () => {
   const [isPulsing, setIsPulsing] = useState(false);
   const [isActivatingAll, setIsActivatingAll] = useState(false);
   const [isSendingNoticeAll, setIsSendingNoticeAll] = useState(false);
+  const [systemActive, setSystemActive] = useState<boolean>(() =>
+    loadSavedState<boolean>(AGENCY_BURN_ACTIVE_KEY, true)
+  );
   const [livePrefs, setLivePrefs] = useState<AgencyBurnLivePrefs>(() =>
     normalizeAgencyLivePrefs(
       loadSavedState<Partial<AgencyBurnLivePrefs> | null>(
@@ -341,6 +346,10 @@ export const AgencyBurnNoticerHub: React.FC = () => {
   useEffect(() => {
     saveState(AGENCY_BURN_LIVE_PREFS_KEY, livePrefs);
   }, [livePrefs]);
+
+  useEffect(() => {
+    saveState(AGENCY_BURN_ACTIVE_KEY, systemActive);
+  }, [systemActive]);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
@@ -742,9 +751,24 @@ export const AgencyBurnNoticerHub: React.FC = () => {
     setStatusMsg(`Issued ${result.notice.id} locally (offline fallback).`);
   };
 
+  const handleToggleSystemActive = () => {
+    setSystemActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setStreamPaused(false);
+        setStatusMsg('All-Agency Burn Noticer is ACTIVE.');
+      } else {
+        setStatusMsg('All-Agency Burn Noticer set to Standby.');
+      }
+      setErrorMsg(null);
+      return next;
+    });
+  };
+
   const handleActivateAndSendAll = async (useComposerFields: boolean) => {
     if (isActivatingAll) return;
     setIsActivatingAll(true);
+    setSystemActive(true);
     setErrorMsg(null);
     const allIds = AGENCY_DESKS.map((d) => d.id);
     setRecipientDesks(allIds);
@@ -1172,6 +1196,24 @@ export const AgencyBurnNoticerHub: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              aria-pressed={systemActive}
+              onClick={handleToggleSystemActive}
+              className={`px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                systemActive
+                  ? 'bg-emerald-950/80 hover:bg-emerald-900/80 border-emerald-500/70 text-emerald-300'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  systemActive ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{systemActive ? 'Active' : 'Activate'}</span>
+            </button>
             <button
               type="button"
               onClick={() => void handleActivateAndSendAll(false)}
@@ -2106,6 +2148,33 @@ export const AgencyBurnNoticerHub: React.FC = () => {
                 </label>
 
                 <div className="flex flex-wrap gap-2">
+                  {(() => {
+                    const isNoticeOpen =
+                      selectedNotice.status !== 'contained' &&
+                      selectedNotice.status !== 'rescinded' &&
+                      selectedNotice.status !== 'archived';
+                    return (
+                      <button
+                        type="button"
+                        aria-pressed={isNoticeOpen}
+                        onClick={() => {
+                          if (isNoticeOpen) {
+                            setStatusMsg(`${selectedNotice.id} is already active (${getAgencyStatusLabel(selectedNotice.status)}).`);
+                          } else {
+                            void handleTransition(selectedNotice.id, 'activate');
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          isNoticeOpen
+                            ? 'bg-emerald-950/80 border-emerald-500/70 text-emerald-300'
+                            : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{isNoticeOpen ? 'Active' : 'Activate'}</span>
+                      </button>
+                    );
+                  })()}
                   <button
                     type="button"
                     onClick={() => handleTransition(selectedNotice.id, 'dispatch')}

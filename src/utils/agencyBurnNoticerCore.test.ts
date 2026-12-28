@@ -282,3 +282,38 @@ test('dispatchNoticeToAllAgencies expands a partial notice to all 48 agencies as
   );
   assert.equal(verifyAgencyBurnChain(res.nextState.auditLogAscending).valid, true);
 });
+
+test('transitionAgencyBurnNotice activate restores a closed notice and refreshes expired SLA windows', () => {
+  const base = createDefaultAgencyBurnState('2026-12-26T20:00:00.000Z');
+  const id = base.notices[0].id;
+  const contained = transitionAgencyBurnNotice(
+    base,
+    id,
+    'contain',
+    'Temporarily contained',
+    'Commander',
+    '2026-12-26T20:05:00.000Z'
+  );
+  assert.equal(contained.ok, true);
+  assert.equal(contained.nextState.notices.find((n) => n.id === id)?.status, 'contained');
+
+  const reactivated = transitionAgencyBurnNotice(
+    contained.nextState,
+    id,
+    'activate',
+    'Re-opened as active',
+    'Commander',
+    '2026-12-30T20:05:00.000Z'
+  );
+  assert.equal(reactivated.ok, true);
+  const notice = reactivated.nextState.notices.find((n) => n.id === id);
+  assert.ok(notice);
+  assert.equal(notice.status, 'dispatched');
+  assert.ok(Date.parse(notice.expiresAtIso) > Date.parse('2026-12-30T20:05:00.000Z'));
+  assert.equal(
+    reactivated.nextState.auditLogAscending[reactivated.nextState.auditLogAscending.length - 1]
+      .action,
+    'activated'
+  );
+  assert.equal(verifyAgencyBurnChain(reactivated.nextState.auditLogAscending).valid, true);
+});

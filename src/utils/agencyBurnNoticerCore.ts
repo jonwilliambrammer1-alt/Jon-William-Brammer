@@ -2,6 +2,7 @@ import { sha256HexSync } from './cryptoMinerCore.ts';
 import { verifyBurnNoticeChain } from './burnNoticeCore.ts';
 
 export const AGENCY_BURN_STORAGE_KEY = 'apex_agency_burn_noticer_state_v1';
+export const AGENCY_BURN_ACTIVE_KEY = 'apex_agency_burn_noticer_active_v1';
 export const AGENCY_BURN_LIVE_PREFS_KEY = 'apex_agency_burn_noticer_prefs_v1';
 export const AGENCY_BURN_BROADCAST_CHANNEL = 'apex_agency_burn_noticer_live_v1';
 export const AGENCY_BURN_GENESIS_HASH =
@@ -596,6 +597,7 @@ export interface AgencyDeliveryReceipt {
 }
 
 export type AgencyBurnTransitionAction =
+  | 'activate'
   | 'dispatch'
   | 'acknowledge'
   | 'escalate'
@@ -605,6 +607,7 @@ export type AgencyBurnTransitionAction =
 
 export type AgencyBurnAuditAction =
   | 'issued'
+  | 'activated'
   | 'dispatched'
   | 'acknowledged'
   | 'escalated'
@@ -1160,6 +1163,25 @@ export function transitionAgencyBurnNotice(
   let summary = '';
 
   switch (action) {
+    case 'activate': {
+      const nowMs = Date.parse(timestampIso) || Date.now();
+      const prevExpMs = Date.parse(current.expiresAtIso) || 0;
+      const nextExpiresAtIso =
+        prevExpMs <= nowMs
+          ? new Date(nowMs + Math.max(1, current.ttlHours) * 3_600_000).toISOString()
+          : current.expiresAtIso;
+      const hasDelivered = current.recipients.some(
+        (r) => r.status === 'delivered' || r.status === 'acknowledged'
+      );
+      updated = {
+        ...updated,
+        status: hasDelivered ? 'dispatched' : 'issued',
+        expiresAtIso: nextExpiresAtIso,
+      };
+      auditAction = 'activated';
+      summary = `Set ${noticeId} ("${current.target}") active (${getAgencyStatusLabel(updated.status)}).${cleanNote ? ` ${cleanNote}` : ''}`;
+      break;
+    }
     case 'dispatch':
       updated = {
         ...updated,

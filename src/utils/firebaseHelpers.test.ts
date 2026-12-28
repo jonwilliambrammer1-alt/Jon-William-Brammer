@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildFirestoreProbeUrl,
+  getFirestoreTransportSettings,
   isClientOfflineError,
   isFirestoreReachableHttpStatus,
   isPermissionDeniedError,
@@ -58,3 +59,14 @@ test('buildFirestoreProbeUrl encodes project and database IDs properly', () => {
     'https://firestore.googleapis.com/v1/projects/my-project/databases/(default)/documents/test/connection'
   );
 });
+
+test('getFirestoreTransportSettings forces long-polling with 25s timeout in browsers only', () => {
+  const browserSettings = getFirestoreTransportSettings(true);
+  assert.equal(browserSettings.experimentalForceLongPolling, true);
+  assert.equal(browserSettings.experimentalLongPollingOptions?.timeoutSeconds, 25);
+  assert.equal('experimentalAutoDetectLongPolling' in browserSettings, false);
+
+  const serverSettings = getFirestoreTransportSettings(false);
+  assert.deepEqual(serverSettings, {});
+});
+

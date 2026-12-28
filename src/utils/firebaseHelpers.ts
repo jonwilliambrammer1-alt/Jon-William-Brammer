@@ -35,3 +35,28 @@ export function buildFirestoreProbeUrl(projectId: string, databaseId: string): s
   const safeDb = encodeURIComponent(databaseId.trim() || '(default)');
   return `https://firestore.googleapis.com/v1/projects/${safeProject}/databases/${safeDb}/documents/test/connection`;
 }
+
+export interface FirestoreTransportSettings {
+  experimentalForceLongPolling?: boolean;
+  experimentalLongPollingOptions?: {
+    timeoutSeconds: number;
+  };
+}
+
+/**
+ * Forces HTTPS long-polling (and a 25s hanging-GET timeout below common 30s proxy cutoffs)
+ * in browser environments so iframes, proxies, and VPNs avoid initial WebChannel streaming
+ * drops that surface as transient `[code=unavailable]` errors.
+ */
+export function getFirestoreTransportSettings(
+  isBrowser: boolean = typeof window !== 'undefined'
+): FirestoreTransportSettings {
+  if (!isBrowser) return {};
+  return {
+    experimentalForceLongPolling: true,
+    experimentalLongPollingOptions: {
+      timeoutSeconds: 25,
+    },
+  };
+}
+

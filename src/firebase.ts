@@ -19,6 +19,7 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   buildFirestoreProbeUrl,
+  getFirestoreTransportSettings,
   isClientOfflineError,
   isFirestoreReachableHttpStatus,
   isPermissionDeniedError,
@@ -27,14 +28,15 @@ import {
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 
 /* CRITICAL: Pass firestoreDatabaseId explicitly so Enterprise Edition routes properly.
- * Use experimentalAutoDetectLongPolling + memoryLocalCache so sandboxed iframes,
- * proxies, and VPNs never fail with false "client is offline" or IndexedDB errors. */
+ * Force HTTPS long-polling (25s timeout) + memoryLocalCache so sandboxed iframes,
+ * proxies, and VPNs do not fail the initial WebChannel stream with `[code=unavailable]`
+ * or IndexedDB errors. */
 function createFirestoreClient(): Firestore {
   try {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        ...getFirestoreTransportSettings(),
         localCache: memoryLocalCache(),
       },
       firebaseConfig.firestoreDatabaseId
