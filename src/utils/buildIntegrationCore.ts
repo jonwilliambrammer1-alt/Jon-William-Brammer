@@ -178,7 +178,7 @@ function classifyByName(lower: string): BuildDomainId {
   if (/vpn|quantum|masteroverride|mastershutdown|lockdown|crypto|radar|surveillance|fortress|securitybadge|firmware|diagnostics/.test(lower)) {
     return 'security-vpn';
   }
-  if (/gemini|hydra|hyperml|machinelearning|mlcore|mlclustering|mlevaluation|neural|pythoncs|multiverse|autonomous|unifiedai|neonomega|ultimate|globalsupremacy|satellite|networkintel|apexhyper/.test(lower)) {
+  if (/gemini|hydra|hyperml|metacore|meta-core|enginebuildone|machinelearning|mlcore|mlclustering|mlevaluation|neural|pythoncs|multiverse|autonomous|unifiedai|neonomega|ultimate|globalsupremacy|satellite|networkintel|apexhyper/.test(lower)) {
     return 'ai-ml';
   }
   return 'app-kitchen';
@@ -215,6 +215,7 @@ export function classifyApiRouteDomain(prefix: string): BuildDomainId {
     p === 'gemini-helium' ||
     p === 'unified-ai' ||
     p === 'hyper-ml' ||
+    p === 'meta-core' ||
     p === 'super-ai' ||
     p === 'python-cs-evolve' ||
     p === 'network-ingest' ||
@@ -226,7 +227,7 @@ export function classifyApiRouteDomain(prefix: string): BuildDomainId {
   return 'app-kitchen';
 }
 
-const SKIP_API_PREFIXES = ['/api/github-feed', '/api/agency-burn', '/api/laview/auth'];
+const SKIP_API_PREFIXES = ['/api/github-feed', '/api/agency-burn', '/api/meta-core', '/api/laview/auth'];
 const SENSITIVE_SEGMENT_RE = /(auth|login|logout|password|secret|token|credential|apikey|api-key)/i;
 
 export function shouldBridgeApiRequest(method: string, originalUrl: string): boolean {

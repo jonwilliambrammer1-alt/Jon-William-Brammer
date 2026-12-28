@@ -8,6 +8,7 @@ export type VoiceCommandActionId =
   | 'open-ml-studio'
   | 'open-gemini-super-intel'
   | 'open-hyper-ml-core'
+  | 'open-meta-core-build-one'
   | 'open-diagnostics'
   | 'open-tactical-grid'
   | 'open-radar'
@@ -147,6 +148,22 @@ export const VOICE_COMMAND_SPECS: readonly VoiceCommandSpec[] = [
     spokenConfirmation: 'Opening Hyper-Intelligent ML Core and Engine.',
     targetMainTab: 'enterprise',
     targetApexTab: 'hyper-ml-core',
+  },
+  {
+    id: 'open-meta-core-build-one',
+    label: 'Open Meta Core & Engine Build One',
+    description: 'Open the unified Meta Core and Engine Build One combiner hub.',
+    category: 'ai-core',
+    phrases: [
+      'meta core build one',
+      'engine build one',
+      'meta core',
+      'open meta core',
+      'build one',
+    ],
+    spokenConfirmation: 'Opening Meta Core and Engine Build One.',
+    targetMainTab: 'enterprise',
+    targetApexTab: 'meta-core-build-one',
   },
   {
     id: 'open-diagnostics',

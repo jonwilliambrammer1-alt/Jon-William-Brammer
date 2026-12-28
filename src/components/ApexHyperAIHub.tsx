@@ -19,7 +19,7 @@ import {
   type VpnHopLogEntry,
   type VpnTunnelState,
 } from '../utils/fortressVpn';
-import { Sparkles, Send, ShieldCheck, Shield, ShieldAlert, Satellite, Mic, UserCheck, Cpu, Zap, Terminal, Award, FileText, CheckCircle2, RefreshCw, Flame, Lock, Unlock, Globe, Layers, Activity, Phone, Radio, Code, Server, Gauge, Sliders, Volume2, Radar, MessageSquareLock, KeyRound, Clock, PowerOff, Link2, Tv, Coins, BrainCircuit, Camera, Building2, GitBranch } from 'lucide-react';
+import { Sparkles, Send, ShieldCheck, Shield, ShieldAlert, Satellite, Mic, UserCheck, Cpu, Zap, Terminal, Award, FileText, CheckCircle2, RefreshCw, Flame, Lock, Unlock, Globe, Layers, Activity, Phone, Radio, Code, Server, Gauge, Sliders, Volume2, Radar, MessageSquareLock, KeyRound, Clock, PowerOff, Link2, Tv, Coins, BrainCircuit, Camera, Building2, GitBranch, Boxes } from 'lucide-react';
 import { NeuralNetworkSim } from './NeuralNetworkSim';
 import { MachineLearningStudio } from './MachineLearningStudio';
 import { SecureCommsHub } from './SecureCommsHub';
@@ -74,8 +74,13 @@ import { TacticalGridHub } from './TacticalGridHub';
 import { LaViewLoginHub } from './LaViewLoginHub';
 import { GeminiSuperIntelHub } from './GeminiSuperIntelHub';
 import { HyperMlCoreHub } from './HyperMlCoreHub';
+import { MetaCoreEngineBuildOneHub } from './MetaCoreEngineBuildOneHub';
 import { VaultEncryptedBackupPanel } from './VaultEncryptedBackupPanel';
 import { ThreatMatrixWidget } from './ThreatMatrixWidget';
+import {
+  META_CORE_UPDATED_EVENT,
+  type MetaCoreSnapshot,
+} from '../utils/metaCoreEngineCore';
 import {
   RF_TRANSPONDER_STATE_STORAGE_KEY,
   RF_TRANSPONDER_UPDATED_EVENT,
@@ -101,12 +106,13 @@ import {
 } from '../utils/chainLinkCore';
 
 export const ApexHyperAIHub: React.FC = () => {
-  type ApexTab = 'threat-matrix' | 'hyper-ml-core' | 'gemini-super-intel' | 'laview' | 'tactical-grid' | 'burn-notice' | 'agency-burn-noticer' | 'github-build-feed' | 'neural-gov-com' | 'crypto-mining' | 'gov-tracker' | 'gemini-helium' | 'ein-compliance' | 'chain-link' | 'unified-ai' | 'gov-comms' | 'hydra-fusion' | 'ml-studio' | 'master-override' | 'rf-transponder' | 'certified-line' | 'vpn-rotator' | 'signal-protocol' | 'quantum-rotation-matrix' | 'tactical-radar' | 'social-shield' | 'voice-override' | 'voice-commands' | 'youtube' | 'override-logs' | 'command' | 'evolution' | 'vault' | 'terminal' | 'neural-sim' | 'comms' | 'agent' | 'firmware' | 'weights' | 'qumulo' | 'diagnostics' | 'sandbox' | 'subroutines' | 'network-ingest' | 'python-cs-evolve' | 'multiverse-terminal' | 'cyber-security' | 'satellite-uplink' | 'neon-omega' | 'ultimate-superpower' | 'global-supremacy' | 'omega-comms' | 'neon-omega-prime-supreme' | 'device-intercept' | 'facial-voice-match' | 'neon-omega-command-terminal' | 'neon-omniverse-prime-supreme';
+  type ApexTab = 'threat-matrix' | 'meta-core-build-one' | 'hyper-ml-core' | 'gemini-super-intel' | 'laview' | 'tactical-grid' | 'burn-notice' | 'agency-burn-noticer' | 'github-build-feed' | 'neural-gov-com' | 'crypto-mining' | 'gov-tracker' | 'gemini-helium' | 'ein-compliance' | 'chain-link' | 'unified-ai' | 'gov-comms' | 'hydra-fusion' | 'ml-studio' | 'master-override' | 'rf-transponder' | 'certified-line' | 'vpn-rotator' | 'signal-protocol' | 'quantum-rotation-matrix' | 'tactical-radar' | 'social-shield' | 'voice-override' | 'voice-commands' | 'youtube' | 'override-logs' | 'command' | 'evolution' | 'vault' | 'terminal' | 'neural-sim' | 'comms' | 'agent' | 'firmware' | 'weights' | 'qumulo' | 'diagnostics' | 'sandbox' | 'subroutines' | 'network-ingest' | 'python-cs-evolve' | 'multiverse-terminal' | 'cyber-security' | 'satellite-uplink' | 'neon-omega' | 'ultimate-superpower' | 'global-supremacy' | 'omega-comms' | 'neon-omega-prime-supreme' | 'device-intercept' | 'facial-voice-match' | 'neon-omega-command-terminal' | 'neon-omniverse-prime-supreme';
   const [activeTab, setActiveTab] = useState<ApexTab>(() => {
     if (typeof window !== 'undefined') {
       const paramTab = new URLSearchParams(window.location.search).get('tab');
       if (
         paramTab === 'threat-matrix' ||
+        paramTab === 'meta-core-build-one' ||
         paramTab === 'hyper-ml-core' ||
         paramTab === 'gemini-super-intel' ||
         paramTab === 'laview' ||
@@ -161,6 +167,12 @@ export const ApexHyperAIHub: React.FC = () => {
   const [unifiedRegistry, setUnifiedRegistry] = useState<UnifiedAiRegistrySnapshot>(() =>
     buildUnifiedAiRegistry({})
   );
+  const [metaCoreSummary, setMetaCoreSummary] = useState<{
+    active: boolean;
+    boundDomains: number;
+    totalDomains: number;
+    readinessScore: number;
+  } | null>(null);
   const [govConnections, setGovConnections] = useState<GovCommsConnectionState[]>(() => {
     const saved = loadSavedState<GovCommsConnectionState[] | null>(
       GOV_COMMS_CONNECTIONS_KEY,
@@ -379,6 +391,35 @@ export const ApexHyperAIHub: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    const applyMetaCore = (snap: MetaCoreSnapshot | null | undefined) => {
+      if (!snap?.summary || !snap?.config) return;
+      setMetaCoreSummary({
+        active: Boolean(snap.config.active),
+        boundDomains: snap.summary.boundDomainsCount,
+        totalDomains: snap.summary.totalDomainsCount,
+        readinessScore: snap.summary.readinessScore,
+      });
+    };
+    fetch('/api/meta-core/state')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) applyMetaCore(data as MetaCoreSnapshot | null);
+      })
+      .catch(() => undefined);
+
+    const handleMetaCoreUpdate = (evt: Event) => {
+      const detail = (evt as CustomEvent<MetaCoreSnapshot | undefined>).detail;
+      applyMetaCore(detail);
+    };
+    window.addEventListener(META_CORE_UPDATED_EVENT, handleMetaCoreUpdate);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(META_CORE_UPDATED_EVENT, handleMetaCoreUpdate);
+    };
+  }, []);
+
   // Background minute-boundary VPN rotation watcher (runs when another tab is active)
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -566,6 +607,13 @@ export const ApexHyperAIHub: React.FC = () => {
               <div className="text-[11px] font-mono text-emerald-300 mt-0.5 tabular-nums">
                 Unified AI: {unifiedRegistry.liveEngineCount} Live · {unifiedRegistry.activeDevelopersCount} Devs
               </div>
+              {metaCoreSummary && (
+                <div className="text-[11px] font-mono text-cyan-300 mt-0.5 tabular-nums">
+                  Meta Core · B1: {metaCoreSummary.active ? 'ACTIVE' : 'STANDBY'} ·{' '}
+                  {metaCoreSummary.boundDomains}/{metaCoreSummary.totalDomains} ·{' '}
+                  {metaCoreSummary.readinessScore}/100
+                </div>
+              )}
             </div>
           </div>
 
@@ -762,6 +810,14 @@ export const ApexHyperAIHub: React.FC = () => {
             >
               <Cpu className="w-5 h-5 text-emerald-100" />
               <span>Hyper-ML Core & Engine</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('meta-core-build-one')}
+              className="px-5 py-3.5 rounded-2xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm shadow-xl flex items-center space-x-2.5 transition-all cursor-pointer border border-cyan-300/60"
+            >
+              <Boxes className="w-5 h-5 text-cyan-100" />
+              <span>Meta Core &amp; Engine Build One</span>
             </button>
             <button
               type="button"
@@ -980,6 +1036,20 @@ export const ApexHyperAIHub: React.FC = () => {
         >
           <Cpu className={`w-4 h-4 ${activeTab === 'hyper-ml-core' ? 'text-slate-950' : 'text-emerald-600'}`} />
           <span>Hyper-ML Core & Engine</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="tab-meta-core-build-one"
+          onClick={() => setActiveTab('meta-core-build-one')}
+          className={`flex items-center space-x-2 px-5 py-3 rounded-2xl font-bold text-sm transition-all whitespace-nowrap cursor-pointer ${
+            activeTab === 'meta-core-build-one'
+              ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-lg shadow-cyan-500/30'
+              : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
+          }`}
+        >
+          <Boxes className={`w-4 h-4 ${activeTab === 'meta-core-build-one' ? 'text-white' : 'text-cyan-600'}`} />
+          <span>Meta Core &amp; Engine Build One</span>
         </button>
 
         <button
@@ -1556,6 +1626,7 @@ export const ApexHyperAIHub: React.FC = () => {
       {activeTab === 'gemini-helium' && <GeminiHeliumHub />}
       {activeTab === 'gemini-super-intel' && <GeminiSuperIntelHub />}
       {activeTab === 'hyper-ml-core' && <HyperMlCoreHub />}
+      {activeTab === 'meta-core-build-one' && <MetaCoreEngineBuildOneHub />}
       {activeTab === 'ein-compliance' && <EinComplianceHub />}
       {activeTab === 'chain-link' && <ChainLinkCricketHub />}
       {activeTab === 'unified-ai' && <UnifiedAiSingularityHub />}

@@ -33,6 +33,7 @@ test('domain classification maps components and API route prefixes accurately ac
   assert.equal(classifyComponentDomain('GitHubBuildFeedHub.tsx'), 'github-build');
   assert.equal(classifyComponentDomain('AgencyBurnNoticerHub.tsx'), 'agency-burn');
   assert.equal(classifyComponentDomain('HyperMlCoreHub.tsx'), 'ai-ml');
+  assert.equal(classifyComponentDomain('MetaCoreEngineBuildOneHub.tsx'), 'ai-ml');
   assert.equal(classifyComponentDomain('FortressVpnHub.tsx'), 'security-vpn');
   assert.equal(classifyComponentDomain('RfTransponderHub.tsx'), 'comms-rf');
   assert.equal(classifyComponentDomain('EinComplianceHub.tsx'), 'gov-compliance');
@@ -42,6 +43,7 @@ test('domain classification maps components and API route prefixes accurately ac
   assert.equal(classifyApiRouteDomain('github-feed'), 'github-build');
   assert.equal(classifyApiRouteDomain('agency-burn'), 'agency-burn');
   assert.equal(classifyApiRouteDomain('gemini-helium'), 'ai-ml');
+  assert.equal(classifyApiRouteDomain('meta-core'), 'ai-ml');
   assert.equal(classifyApiRouteDomain('vpn'), 'security-vpn');
   assert.equal(classifyApiRouteDomain('rf'), 'comms-rf');
   assert.equal(classifyApiRouteDomain('gov-comms'), 'gov-compliance');

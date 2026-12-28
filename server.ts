@@ -181,6 +181,7 @@ import {
   buildGitHubIntegrationManifest,
   scanFullBuildInventory,
 } from './src/utils/buildIntegrationServer.ts';
+import { MetaCoreEngineServer } from './src/utils/metaCoreEngineServer.ts';
 import { NeuralGovComServer } from './src/utils/neuralGovComServer.ts';
 
 dotenv.config();
@@ -4301,6 +4302,87 @@ Write elite, production-grade, highly optimized Python code and CS Principles ar
     }
   });
 
+  // Meta Core & Engine Build One (Combined full-build orchestrator + SHA-256 receipt chain + live SSE)
+  const metaCoreEngine = new MetaCoreEngineServer(vaultDir, process.cwd());
+  metaCoreEngine.setBuildEventListener((evt) => {
+    gitHubBuildFeed.ingestBuildModuleEvent({
+      domainLabel: 'Meta Core · Engine Build One',
+      title: evt.title,
+      summary: evt.summary,
+      refLabel: evt.refLabel,
+      severity: evt.severity,
+    });
+  });
+
+  app.get('/api/meta-core/stream', (req, res) => {
+    metaCoreEngine.subscribe(req, res);
+  });
+
+  app.get('/api/meta-core/state', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const refresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    res.json(metaCoreEngine.getSnapshot(refresh));
+  });
+
+  app.post('/api/meta-core/config', (req, res) => {
+    try {
+      const snapshot = metaCoreEngine.updateConfig(req.body || {});
+      res.json({ ok: true, snapshot });
+    } catch (error: any) {
+      res.status(400).json({ ok: false, error: error.message || 'Meta Core config update failed.' });
+    }
+  });
+
+  app.post('/api/meta-core/toggle-active', (req, res) => {
+    try {
+      const nextActive = typeof req.body?.active === 'boolean' ? req.body.active : undefined;
+      const snapshot = metaCoreEngine.toggleActive(nextActive);
+      res.json({ ok: true, snapshot });
+    } catch (error: any) {
+      res.status(500).json({ ok: false, error: error.message || 'Meta Core toggle failed.' });
+    }
+  });
+
+  app.post('/api/meta-core/combine', (req, res) => {
+    try {
+      const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
+      const result = metaCoreEngine.runCombine({ trigger: 'manual', note });
+      res.json({ ok: true, ...result });
+    } catch (error: any) {
+      res.status(500).json({ ok: false, error: error.message || 'Engine Build One combine failed.' });
+    }
+  });
+
+  app.post('/api/meta-core/verify', (_req, res) => {
+    try {
+      const snapshot = metaCoreEngine.verify();
+      res.json({ ok: true, verification: snapshot.verification, snapshot });
+    } catch (error: any) {
+      res.status(500).json({ ok: false, error: error.message || 'Meta Core verification failed.' });
+    }
+  });
+
+  app.get('/api/meta-core/manifest', (_req, res) => {
+    try {
+      const snapshot = metaCoreEngine.getSnapshot(true);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="meta-core-engine-build-one-manifest.json"');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(JSON.stringify(snapshot, null, 2));
+    } catch (error: any) {
+      res.status(500).json({ ok: false, error: error.message || 'Manifest export failed.' });
+    }
+  });
+
+  app.post('/api/meta-core/reset-log', (_req, res) => {
+    try {
+      const snapshot = metaCoreEngine.resetLog();
+      res.json({ ok: true, snapshot });
+    } catch (error: any) {
+      res.status(500).json({ ok: false, error: error.message || 'Log reset failed.' });
+    }
+  });
+
   // NeuralGovCom: Government-Only Neural Communications Hub (AES-256-GCM + SHA-256 chain + live SSE)
   const neuralGovComKey = crypto
     .createHash('sha256')
@@ -5055,6 +5137,13 @@ Write elite, production-grade, highly optimized Python code and CS Principles ar
     await bootLockBuildTo5125684013(HYDRA_VAULT_KEY);
   } catch (err) {
     console.warn('Initial 512-568-4013 boot lock warning:', err);
+  }
+
+  // Ensure Meta Core & Engine Build One is automatically combined with the live workspace build
+  try {
+    metaCoreEngine.ensureBootCombined();
+  } catch (err) {
+    console.warn('Meta Core Engine Build One boot combine warning:', err);
   }
 
   app.listen(PORT, '0.0.0.0', () => {
